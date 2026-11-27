@@ -75,22 +75,29 @@ from scene_cards_data import ALL_CARDS as CARDS, ALL_DETAILS as DETAILS
 # ── 预警从出处条目继承 ────────────────────────────────────────────
 # 卡的 warn 原先全靠数据模块手填。2026-10 通读发现 121 张卡的出处条目带 ⚠️
 # 而卡上没有，四张直接标了 E；check_compliance 的 K 项是在 JSON 里找 ⚠️ 字串，
-# 卡里一个 ⚠️ 都没有，它就永远不触发。现在预警以桥段条目的分级行为准，
+# 卡里一个 ⚠️ 都没有，它就永远不触发。现在预警以桥段族卷首的分级行为准，
 # 数据模块里的 warn 只能加、不能减。
 VIGNETTE = LIB / "14-桥段库"
 WARN_TOKEN = re.compile(r"⚠️[^\s｜（(，,、）)]+")
 
 
 def _vignette_grades():
-    """{族名: {条目名: 分级行}}，族名去掉文件名的编号。"""
+    """{族名: {条目名: 分级行}}，族名去掉文件名的编号。
+
+    2026-11 起 14 卷改成百科文章体，条目不再逐条带分级行，分级与预警只标在族的卷首。
+    所以族里每一条都继承卷首那一行：卷首按「就高不就低」列全了本族所有条目的预警，
+    卡上的预警只会比逐条继承时多，不会少。"""
     out = {}
     for p in VIGNETTE.glob("[0-9][0-9]-*.md"):
         if p.name.startswith("00-"):
             continue
         t = p.read_text(encoding="utf-8")
+        head = next((l for l in t.split("\n")[:8] if l.startswith("> **分级**")), "")
+        if not head:
+            raise SystemExit(f"{p.name} 卷首没有「> **分级**」行，情景卡无从继承预警")
         out[p.stem.split("-", 1)[1]] = {
-            m.group(1).strip(): m.group(2) for m in re.finditer(
-                r"^## [一二三四五六七八九十]+ · (.+)\n\n(`[TMEG/]+` ｜ .*)$", t, re.M)}
+            m.group(1).strip(): head for m in re.finditer(
+                r"^## [一二三四五六七八九十]+ · (.+)$", t, re.M)}
     return out
 
 

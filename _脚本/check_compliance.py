@@ -22,20 +22,20 @@
   H 引用配额    本地精读笔记标注出处的成句引用单篇 ≤1（红线 1.3；该目录不入库，
                 fresh clone 上不存在即跳过）
   I 成句引用    ≥25 字引号内容要么有出处、要么可辨识为社群言论/本库自撰
-  J 去AI化      铁律 2 加粗 / 3 元评论 / 4 第二人称 / 5 破折号 / 6「不是X是Y」/
+  J 去AI化      【警告级，2026-11 起】铁律 2 加粗 / 3 元评论 / 4 第二人称 / 5 破折号 / 6「不是X是Y」/
                 7 自我加冕 / 8 虚词（00-编纂规约/05）。铁律 8「不用分号、括号里
                 不放带主谓的话」走 N 项的「长括号/千字」，不在这里
   K 卡片        角色卡/情景卡/世界书 JSON 的字段、体量、安全框架、元评论、rating、
                 description 开头的「扮演方向：」声明
-  L 桥段栏目    14 卷条目六栏目齐全、双向写法两个方向都覆盖
+  L 桥段栏目    【已撤，2026-11】14 卷改成连续成文的百科体，六栏目不再存在
   M 渲染种子    _脚本/*.py 的中文字符串不得携带元评论/自我加冕/虚词——
                 机器生成卷的文风病根在种子层，产物层查不住（重跑就回灌）
-  N 分布层      句长节奏、模式化句式、高危词、长括号的密度对齐真人语料实测
+  N 分布层      【警告级，2026-11 起】句长节奏、模式化句式、高危词、长括号的密度对齐真人语料实测
   O 列表编号    有序列表的编号必须递增。批量重排会把列表当散文重排，编号跟着
                 条目走，而数字/链接/篇幅/markdown 全对，别的闸门一个都看不见
 
 警告通道（⚠ 前缀，不计入返回码）：贴线预警（达到上限 90%）、表格密度下限、
-价值断言、祈使指导、「显然」、E 来源声明。
+价值断言、祈使指导、「显然」、E 来源声明，以及整组 J 与 N。
 
 行内豁免：在该行加 `<!-- 例外:规则号 理由 -->`（如 `<!-- 例外:J6 题眼 -->`），
 该行对该规则不计。全库豁免会在报告末尾列出，防滥用。
@@ -71,6 +71,11 @@ SKIP_DIRS = {"00-编纂规约", "10-藏书索引", "11-模板包", "12-导出", 
 RATING = ["G", "T", "M", "E"]
 RISK_WARN = ("⚠️主奴", "⚠️非自愿", "⚠️囚禁", "⚠️重口", "⚠️调教", "⚠️训诫")
 SAFETY_WORDS = ("SSC", "RACK", "PRICK")
+# 虚构/现实区分声明。认意思不认措辞：2026-11 全库改成百科文章体后，
+# 同一句话写成了「虚构和现实之间必须划清界线」「绝不是现实生活的参考手册」，
+# 旧正则只认「虚构与现实」，三份写了声明的文件被判成没写
+DISTINCTION = (r"幻想装置|虚构(写作)?[与和]现实|不是现实(实践|操作)?指南"
+               r"|不是现实(生活)?的?(参考|操作)手册|别当现实操作手册")
 
 FAIL = defaultdict(list)
 WARN = defaultdict(list)
@@ -190,7 +195,7 @@ def main():
                         if re.search(r"`[GTME]`", l) and "⚠️" in l]
         if any(w in l for l in rating_lines for w in RISK_WARN):
             miss = [w for w in SAFETY_WORDS if w not in t]
-            has_distinction = bool(re.search(r"幻想装置|虚构与现实|不是现实(实践)?指南", t))
+            has_distinction = bool(re.search(DISTINCTION, t))
             if miss:
                 FAIL["C 高风险文件未点名安全框架"].append(f"{rel}（缺 {'/'.join(miss)}）")
             elif not has_distinction:
@@ -201,7 +206,7 @@ def main():
         # 强制 SSC/RACK/PRICK + 虚构/现实区分 + 全员成年声明（14 卷 E 级族政策的机器化）。
         if re.search(r"^`E` *｜", t, re.M) or re.search(r"分级上限 *`E`", head):
             missE = [w for w in SAFETY_WORDS if w not in t]
-            okd = re.search(r"幻想装置|虚构与现实|不是现实(实践)?指南", t)
+            okd = re.search(DISTINCTION, t)
             oka = "成年" in t
             if missE or not okd or not oka:
                 need = "/".join(missE) or ("虚构区分" if not okd else "成年声明")
@@ -351,35 +356,6 @@ def main():
             else:
                 _flush(); run = []
         _flush()
-
-    # ── L 桥段库（14 卷）──
-    # 本库同时服务四爱女与四爱男，「双向写法」不是装饰而是硬要求：
-    # 同一场戏从哪一边写，选的细节完全不同（她视角写玄关的灯，他视角写第三次端下来）。
-    # 靠人工盯 90 条必然漏，所以做成检查项。
-    # 例外：明写「不是一场戏」的判据条不需要这一格。
-    VIG_SLOTS = ["节拍链", "可用细节", "变体轴", "双向写法", "写崩的三种方式", "可串接"]
-    vdir = LIB / "14-桥段库"
-    if vdir.exists():
-        for vf in sorted(vdir.glob("[0-9]*.md")):   # 曾写作 0[1-9]-*，11 之后的卷全部漏检
-            body = vf.read_text(encoding="utf-8")
-            for blk in re.split(r"^## ", body, flags=re.M)[1:]:
-                title = blk.split("\n", 1)[0].strip()
-                if " · " not in title:          # 非条目小节
-                    continue
-                # 判据条与装置条豁免。认标记，不认措辞——
-                # 曾经只认「不是一场戏」这句话，2026-08 那轮全库改写把它改成了
-                # 「这条不算具体场景」，检查器当场报缺栏目。一句正文当机器判据用，
-                # 迟早会被谁顺手改掉。措辞留作老条目的兜底，新条目一律写标记。
-                if "<!-- gb-nonscene -->" in blk or re.search(r"不是一场戏|不独立成场", blk):
-                    continue
-                miss = [s for s in VIG_SLOTS if f"#### {s}" not in blk]
-                if miss:
-                    FAIL["L 桥段条目缺栏目"].append(
-                        f"{vf.name}｜{title}｜缺 {'/'.join(miss)}")
-                # 双向写法必须两栏都填，只填一边等于没填
-                m = re.search(r"#### 双向写法\n\n((?:\|[^\n]*\n)+)", blk)
-                if m and ("四爱女" not in m.group(1) or "四爱男" not in m.group(1)):
-                    FAIL["L 双向写法未覆盖两个方向"].append(f"{vf.name}｜{title}")
 
     # ── J 去 AI 化铁律（00-编纂规约/05）──
     # 阈值来自与萌娘百科「ABO设定」条目的实测对照，不是审美偏好。
@@ -677,6 +653,12 @@ def main():
         for i, l in enumerate(p.read_text(encoding="utf-8", errors="ignore").split("\n"), 1):
             for m in EXEMPT_RE.finditer(l):
                 exempts.append(f"{p.relative_to(LIB)}:{i} [{m.group(1)}]{m.group(2).strip()[:30]}")
+
+    # ── J/N 降为警告（2026-11-26 起）──
+    # 全库改成百科文章体时用户定的：文风以成文为准，铁律与分布层照常报，但不挡提交。
+    # 红线（C/I/H）、分级（A/B）、结构与卡片（D/F/G/K/M/O）仍是 FAIL
+    for k in [k for k in FAIL if k[:2] in ("J ", "N ")]:
+        WARN[k + "（观察项）"].extend(FAIL.pop(k))
 
     # ── 报告 ──
     print(f"检查 {len(files)} 篇内容卷（规约/数据/成品/导出/机器生成卷不计）\n")
